@@ -134,8 +134,10 @@
 
 <div id="chat-container" style="position: relative;">
 
-    <div id="chat-messages">
-        <div style="display: flex; justify-content: flex-end; align-items: center; padding: 5px 10px; margin-bottom: 12px; position: sticky; top: 0; background: transparent; z-index: 10;">
+        <div id="chat-messages">
+        <!-- 📊 ΜΕΤΡΗΤΗΣ ΧΡΗΣΤΩΝ & ΚΟΥΜΠΙ UNBAN ALL (ΜΟΝΟ ΓΙΑ ADMIN) -->
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; margin-bottom: 12px; position: sticky; top: 0; background: transparent; z-index: 10;">
+            <div id="admin-unban-container"></div>
             <div id="user-counter" style="color: #00ffcc; font-weight: bold; font-size: 13px; text-shadow: 0 0 5px #00ffcc;">Online: 0</div>
         </div>
         <div id="connection-status" style="color: #aaa; text-align: center; font-style: italic; font-size: 13px; margin-bottom: 15px;">Σύνδεση...</div>
@@ -390,6 +392,44 @@
         if (bar) bar.style.display = 'none';
         messageInput.placeholder = 'Γράψτε μήνυμα...';
     }
+    // 🔓 ΕΜΦΑΝΙΣΗ ΚΟΥΜΠΙΟΥ "UNBAN ALL" ΜΟΝΟ ΣΤΟΝ ADMIN
+    if (isAdmin) {
+        const unbanContainer = document.getElementById('admin-unban-container');
+        if (unbanContainer) {
+            unbanContainer.innerHTML = `<button type="button" style="background: #27ae60; color: white; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: bold; cursor: pointer; box-shadow: 0 0 5px rgba(39, 174, 96, 0.5);" onclick="if(confirm('Θέλετε να ξεμπλοκάρετε όλους τους αποκλεισμένους χρήστες;')) socket.emit('send-message', { type: 'unban-all' })">🔓 UNBAN ALL</button>`;
+        }
+    }
+
+    // 🚫 ΣΥΝΑΡΤΗΣΗ ΚΛΕΙΔΩΜΑΤΟΣ (BAN)
+    function applyBanLock() {
+        localStorage.setItem('radio_chat_banned', 'true');
+        statusContainer.innerHTML = '🚫 Έχετε αποκλειστεί από το Chat!';
+        statusContainer.style.color = '#ff3333';
+        messageInput.disabled = true;
+        messageInput.placeholder = 'Έχετε αποκλειστεί...';
+        sendButton.disabled = true;
+        voiceButton.disabled = true;
+        if (uploadImgButton) uploadImgButton.disabled = true;
+    }
+
+    // 🔓 ΣΥΝΑΡΤΗΣΗ ΞΕΚΛΕΙΔΩΜΑΤΟΣ (UNBAN)
+    function removeBanLock() {
+        localStorage.removeItem('radio_chat_banned');
+        statusContainer.innerHTML = '🟢 Live Chat Συνδέθηκε!';
+        statusContainer.style.color = '#2ecc71';
+        messageInput.disabled = false;
+        messageInput.placeholder = 'Γράψτε μήνυμα...';
+        sendButton.disabled = false;
+        if (uploadImgButton) uploadImgButton.disabled = false;
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            voiceButton.disabled = false;
+        }
+    }
+
+    // Έλεγχος αν ο χρήστης είχε φάει ban παλαιότερα
+    if (localStorage.getItem('radio_chat_banned') === 'true' && !isAdmin) {
+        applyBanLock();
+    }
 
     let mediaRecorder = null; let audioChunks = []; let mediaStream = null;
 
@@ -446,8 +486,12 @@
             previewBox.removeAttribute("onclick");
         }
     }
-       socket.on('connect', () => {
-        socket.emit('register-user', myUserId); // 🏷️ Δηλώνει την ταυτότητα του χρήστη στον server για 100% στεγανά πριβέ
+           socket.on('connect', () => {
+        socket.emit('register-user', myUserId); // 🏷️ Δηλώνει την ταυτότητα του χρήστη στον server
+        if (localStorage.getItem('radio_chat_banned') === 'true' && !isAdmin) {
+            applyBanLock();
+            return;
+        }
         statusContainer.innerHTML = '🟢 Live Chat Συνδέθηκε!'; 
         statusContainer.style.color = '#2ecc71';
         messageInput.disabled = false; 
@@ -487,14 +531,30 @@
         voiceButton.addEventListener('touchend', () => { if(mediaRecorder && mediaRecorder.state==='recording') { mediaRecorder.stop(); voiceButton.style.background='#c0392b'; } });
     }
 
-    socket.on('receive-message', (data) => {
+        socket.on('receive-message', (data) => {
         if (data.type === 'delete-message') { const el = document.getElementById(data.messageId); if(el) el.remove(); return; }
-                if (document.getElementById(data.messageId)) return;
 
-        // 🔒 ΦΙΛΤΡΟ ΠΡΙΒΕ: Αν το μήνυμα έχει παραλήπτη και ΔΕΝ είμαστε εμείς ούτε αυτός που το έστειλε, το κρύβουμε!
-        if (data.targetUserId && data.targetUserId !== myUserId && data.userId !== myUserId) {
+        // 🚫 ΕΝΤΟΛΗ BAN: Κλειδώνει τον χρήστη ΚΑΙ σβήνει ΟΛΑ τα μηνύματά του!
+        if (data.type === 'ban-user') {
+            const userMessages = document.querySelectorAll(`[data-user-id="${data.targetUserId}"]`);
+            userMessages.forEach(msg => msg.remove());
+            if (data.targetUserId === myUserId && !isAdmin) {
+                applyBanLock();
+            }
             return;
         }
+
+        // 🔓 ΕΝΤΟΛΗ UNBAN ALL: Ξεκλειδώνει όσους είχαν φάει ban
+        if (data.type === 'unban-all') {
+            if (localStorage.getItem('radio_chat_banned') === 'true') {
+                removeBanLock();
+            }
+            return;
+        }
+
+        if (document.getElementById(data.messageId)) return;
+
+    
 
 
         if (data.message === '[REACTION_FAIRY_MAGIC]') {
