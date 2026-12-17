@@ -446,7 +446,8 @@
             previewBox.removeAttribute("onclick");
         }
     }
-    socket.on('connect', () => {
+       socket.on('connect', () => {
+        socket.emit('register-user', myUserId); // 🏷️ Δηλώνει την ταυτότητα του χρήστη στον server για 100% στεγανά πριβέ
         statusContainer.innerHTML = '🟢 Live Chat Συνδέθηκε!'; 
         statusContainer.style.color = '#2ecc71';
         messageInput.disabled = false; 
@@ -698,9 +699,6 @@ insertGifLink(this.src);
 window.addEventListener('dragstart', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
 window.addEventListener('dragover', (e) => e.preventDefault());   
-</script>  
-</body>
-</html>
 </script>  
 </body>
 </html>
